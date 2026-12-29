@@ -95,6 +95,8 @@ Read and written: `.pptx`. `.pptm` opens too, its macros are named and never run
 
 The strict kind of the standard (`75%` instead of `75000`, lengths such as `1in`) is read like the ordinary one. Two things in one place: the second becomes a free one with the same look. Numbers that are impossible are left out or brought within the limits.
 
+The app only claims its own kind of file. For `.pptx` it is registered with the rank None: with any other it became the standard app for some kinds of presentations (compared before and after installing).
+
 Fonts are named in a file but not put into it. PowerPoint on another computer shows another font when it does not have ours.
 
 ## Presenting

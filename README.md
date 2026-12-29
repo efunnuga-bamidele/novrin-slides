@@ -12,6 +12,7 @@ Presentations for the Mac. Pick a look, write, show.
 ## Your work is safe
 
 - It is saved by itself, two seconds after a change. Without a file yet, it goes into a safety copy.
+- Open PowerPoint files from inside the app, with ⌘O. Slides does not make itself the standard app for them, so it is not listed in the Finder under Open With.
 - A PowerPoint file is only written when you press ⌘S. Until then your changes are in a safety copy.
 - After a crash your presentation opens again.
 - A damaged file, or one from a newer version, is never overwritten. The app says what is wrong.
