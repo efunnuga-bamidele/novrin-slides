@@ -132,8 +132,9 @@ import UniformTypeIdentifiers
         let e = m.editor, picked = e.picked
         switch self {
         case .goBack: return m.canGoBack
-        case .duplicate: return m.isListFirst || picked.contains { !$0.isEmptyPlace }
-        case .delete, .toFront, .forward, .backward, .toBack: return !picked.isEmpty
+        case .duplicate: return m.isListFirst || m.isOverview || picked.contains { !$0.isEmptyPlace }
+        case .delete: return m.isListFirst || m.isOverview || !picked.isEmpty
+        case .toFront, .forward, .backward, .toBack: return !picked.isEmpty
         case .alignLeft, .alignMiddle, .alignRight, .alignTop, .alignCentre, .alignBottom: return !picked.isEmpty
         case .bold, .italic, .underline, .larger, .smaller, .left, .centre, .right, .bullets, .numbered, .deeper, .higher: return !m.looks.isEmpty
         case .flipAcross, .flipDown: return picked.contains { [.shape, .picture, .line].contains($0.kind) }
@@ -165,8 +166,8 @@ import UniformTypeIdentifiers
         case .goBack: m.goBack()
         case .export: m.sheet = .export
         case .print: m.sheet = .print
-        case .duplicate: m.edit { m.isListFirst ? $0.duplicateSlides() : $0.duplicate() }
-        case .delete: m.edit { $0.delete() }
+        case .duplicate: m.edit { m.isListFirst || m.isOverview ? $0.duplicateSlides() : $0.duplicate() }
+        case .delete: m.edit { m.isListFirst || m.isOverview ? $0.deleteSlides() : $0.delete() }
 
         case .text: m.isListFirst = false; var id = ""; m.edit { id = $0.addText() }; m.canvas.startText(id)
         case .picture: Self.choosePictures(m)

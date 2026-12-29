@@ -32,15 +32,18 @@ struct RootView: View {
         VStack(spacing: 10) {
             Toolbar(model: model)
             HStack(spacing: 12) {
-                if model.isOverview { SlideList(model: model, isWide: true) } else {
-                    SlideList(model: model, isWide: false).frame(width: 178)
+                if !model.isOverview { SlideList(model: model, isWide: false).frame(width: 178) }
+                ZStack {
+                    // Stays in the window behind the overview: the keys and the menu go to it
                     VStack(spacing: 8) {
                         CanvasHolder(model: model)
                             .background(.black.opacity(0.28))
                             .clipShape(.rect(cornerRadius: 14, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Tone.edge))
-                        if model.desk.kept.showsNotes { NotesField(model: model).frame(height: 84) }
+                        if model.desk.kept.showsNotes, !model.isOverview { NotesField(model: model).frame(height: 84) }
                     }
+                    .opacity(model.isOverview ? 0.001 : 1).allowsHitTesting(!model.isOverview).accessibilityHidden(model.isOverview)
+                    if model.isOverview { SlideList(model: model, isWide: true) }
                 }
                 Inspector(model: model).frame(width: 236)
             }
@@ -323,7 +326,7 @@ private struct SlideList: View {
         model.canvas.finish()
         model.edit { $0.goTo(n, adding: flags.contains(.command), through: flags.contains(.shift)) }
         model.isListFirst = true
-        (model.isOverview ? model.window?.contentView : model.canvas).map { v in _ = model.window?.makeFirstResponder(v) }
+        model.window?.makeFirstResponder(model.canvas)
     }
     @ViewBuilder private func menu(_ n: Int, _ s: Slide) -> some View {
         // On one that is not picked the menu means only that one

@@ -28,6 +28,9 @@ import SwiftUI
     private var before = 0.0
     private(set) var isPaused = false
 
+    /// The self-test: covers the screen as in earnest, but nobody sees it, and Dock and menu bar stay.
+    static var coversUnseen = false
+
     /// Where things go: the slides to a screen on which the window is not, the presenter's view to the one where it is.
     static func places(_ count: Int, window: Int) -> (slides: Int, notes: Int?) { count > 1 ? (window == 0 ? 1 : 0, min(window, count - 1)) : (0, nil) }
 
@@ -46,7 +49,7 @@ import SwiftUI
         deck = m.deck
         show = s
         // A demo or test never takes the screen
-        isRehearsal = rehearse || !m.desk.isReal
+        isRehearsal = rehearse || !m.desk.isReal && !Self.coversUnseen
         let screens = NSScreen.screens, at = Self.places(screens.count, window: screens.firstIndex { $0 === m.window?.screen } ?? 0).slides
         width = isRehearsal || screens.isEmpty ? 1_920 : Int(min(3_840, max(640, screens[at].frame.width * screens[at].backingScaleFactor)))
     }
@@ -61,8 +64,10 @@ import SwiftUI
         } else {
             stage = StageWindow(self, screens[at.slides].frame, isWhole: true)
             if let n = at.notes { desk = PresenterWindow(self, screens[n].visibleFrame) }
-            options = NSApp.presentationOptions
-            NSApp.presentationOptions = [.autoHideDock, .autoHideMenuBar]
+            if !isQuiet {
+                options = NSApp.presentationOptions
+                NSApp.presentationOptions = [.autoHideDock, .autoHideMenuBar]
+            }
         }
         for w in [stage, desk] as [NSWindow?] {
             guard let w else { continue }

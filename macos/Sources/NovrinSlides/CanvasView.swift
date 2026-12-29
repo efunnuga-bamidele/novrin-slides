@@ -408,6 +408,8 @@ final class CanvasView: NSView, NSMenuItemValidation {
         case 124: arrow(step, 0)
         case 125: arrow(0, step)
         case 126: arrow(0, -step)
+        case 115: if model.isListFirst { model.edit { $0.goTo(0) }; model.isListFirst = true }
+        case 119: if model.isListFirst { model.edit { $0.goTo($0.deck.slides.count - 1) }; model.isListFirst = true }
         case 116: go(-1)
         case 121: go(1)
         case 51, 117: delete(nil)
@@ -425,7 +427,7 @@ final class CanvasView: NSView, NSMenuItemValidation {
     override func keyUp(with e: NSEvent) { if e.keyCode == 49 { isSpaceDown = false; NSCursor.arrow.set() } }
     override func resignFirstResponder() -> Bool { isSpaceDown = false; return super.resignFirstResponder() }
     private func arrow(_ x: CGFloat, _ y: CGFloat) {
-        if editor.selection.isEmpty || model.isListFirst { go(x + y > 0 ? 1 : -1) } else { model.edit { $0.nudge(CGVector(dx: x, dy: y)) } }
+        if editor.selection.isEmpty || meansSlides { go(x + y > 0 ? 1 : -1) } else { model.edit { $0.nudge(CGVector(dx: x, dy: y)) } }
     }
     private func go(_ by: Int) { let first = model.isListFirst; model.edit { $0.goTo($0.index + by) }; model.isListFirst = first }
     private func escape() {

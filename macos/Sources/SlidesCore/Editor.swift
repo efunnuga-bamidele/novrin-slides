@@ -30,6 +30,12 @@ public struct Editor: Sendable {
     // MARK: Undo
 
     private func step(_ title: String) -> Step { Step(title: title, deck: deck, slideID: slide.id, selection: selection, slides: pickedSlides) }
+    /// For the way back: the slide that is different in `old`, also when another one is shown just now.
+    private func step(_ title: String, since old: Deck) -> Step {
+        let before = Dictionary(old.slides.map { ($0.id, $0) }) { a, _ in a }
+        guard before[slide.id] == slide, let other = deck.slides.first(where: { before[$0.id] != $0 }) else { return step(title) }
+        return Step(title: title, deck: deck, slideID: other.id, selection: [], slides: [other.id])
+    }
     private mutating func push(_ s: Step) {
         guard s.deck != deck else { return }
         undos.append(s)
@@ -70,12 +76,12 @@ public struct Editor: Sendable {
     public mutating func undo() {
         end()
         guard let s = undos.popLast() else { return }
-        redos.append(step(s.title)); restore(s)
+        redos.append(step(s.title, since: s.deck)); restore(s)
     }
     public mutating func redo() {
         end()
         guard let s = redos.popLast() else { return }
-        undos.append(step(s.title)); restore(s)
+        undos.append(step(s.title, since: s.deck)); restore(s)
     }
     public mutating func replaceAll(_ new: Deck, title: String) {
         end()
@@ -493,16 +499,18 @@ public struct Editor: Sendable {
             s.items = units.flatMap(\.1)
         } }
     }
-    public var canGroup: Bool { units.count > 1 && picked.allSatisfy { $0.groups.count < Limits.groups } }
+    /// Places nobody has written in stay out of groups, and stay on the slide.
+    public var canGroup: Bool { Unit.all(picked.filter { !$0.isEmptyPlace }).count > 1 && picked.allSatisfy { $0.groups.count < Limits.groups } }
     public mutating func group() {
         guard canGroup else { return }
         let g = freshID()
         change("Group") { e in
-            e.selection = e.whole(e.selection)
+            let empty = Set(e.slide.items.filter(\.isEmptyPlace).map(\.id))
+            e.selection = e.whole(e.selection).subtracting(empty)
             // A place in a group is no place any more
             let s = e.slide, d = e.deck
             e.editItems(e.selection) { $0 = Self.freed($0, s, d); $0.groups.insert(g, at: 0) }
-            e.edit { $0.items = Deck.gathered($0.items.filter { !($0.isEmptyPlace) }) }
+            e.edit { $0.items = Deck.gathered($0.items) }
         }
     }
     public var canUngroup: Bool { picked.contains { !$0.groups.isEmpty } }

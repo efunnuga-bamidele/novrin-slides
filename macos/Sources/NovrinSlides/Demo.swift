@@ -75,7 +75,7 @@ import SlidesCore
 }
 
 /// `NOVRIN_SNAPSHOT=out.png` draws the window with an invented presentation into a file and quits, without showing it.
-/// `NOVRIN_SCENE` is `start`, `slide`, `shapes`, `table`, `writing`, `overview`, `chart`, `export`, `problem`, `presenter` or `stage`;
+/// `NOVRIN_SCENE` is `start`, `slide`, `shapes`, `table`, `writing`, `overview`, `chart`, `export`, `print`, `problem` or `presenter`;
 /// `NOVRIN_THEME` the name of a theme; `NOVRIN_SLIDE` a number; `NOVRIN_SIZE` is `1200x740` or `smallest`.
 @MainActor enum Snapshot {
     static func runIfAsked(_ app: AppDelegate) -> Bool {
@@ -103,6 +103,7 @@ import SlidesCore
             case "overview": m.isOverview = true
             case "chart": m.edit { $0.goTo(4) }; if let c = m.slide.items.first(where: { $0.chart != nil }) { m.sheet = .chart(c.id) }
             case "export": m.sheet = .export
+            case "print": m.sheet = .print
             case "problem":
                 m.say("Not everything in “Garden.pptx” can be shown", "Novrin Slides does not know: Animations (slides 2–4); Videos (slide 6). The file still has all of it. The app asks before it saves anything over it.")
                 m.say("“Garden.novrinslides” was changed by another program", "Your work is in a safety copy. Which one do you want to go on with?", kind: .saving, actions: [.init(title: "Save Mine As…") {}, .init(title: "Show the File’s") {}])
@@ -123,10 +124,5 @@ import SlidesCore
         view.cacheDisplay(in: view.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
-}
-
-@MainActor enum SelfTest {
-    static let folder = ProcessInfo.processInfo.environment["NOVRIN_SELFTEST"].map { URL(fileURLWithPath: $0, isDirectory: true) }
-    static func runIfAsked(_ app: AppDelegate) -> Bool { false }
 }
 #endif

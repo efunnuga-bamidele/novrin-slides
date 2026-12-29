@@ -118,4 +118,41 @@ import Testing
         for n in 0..<8 { Thread.detachNewThread { for k in 0..<40 { _ = TextLayout(RichText(signs[(n + k) % 8] + " \(k)"), theme.free, theme, width: 300, height: 20) }; done.signal() } }
         for _ in 0..<8 { #expect(done.wait(timeout: .now() + 20) == .success) }
     }
+
+    @Test func groupingLeavesEmptyPlacesAlone() {
+        var e = Editor(Deck())
+        e.addSlide(e.deck.theme.layout(.content))
+        e.addShape(.star); e.addShape(.heart)
+        e.pickAll()
+        e.group()
+        #expect(e.slide.items.filter(\.isEmptyPlace).count == 2)
+        #expect(e.slide.items.filter { $0.groups.count == 1 }.count == 2)
+        #expect(e.selection.count == 2)
+        // Two empty places and nothing else are no group
+        e.selection = Set(e.slide.items.filter(\.isEmptyPlace).map(\.id))
+        #expect(!e.canGroup)
+    }
+
+    @Test func undoAndRedoShowTheSlideTheyChange() {
+        var e = Editor(Deck())
+        e.addSlide(); e.addSlide()
+        e.goTo(2)
+        e.setNotes("x")
+        e.goTo(0)
+        e.undo()
+        #expect(e.index == 2 && e.slide.notes.isEmpty)
+        e.goTo(0)
+        e.undo()
+        #expect(e.deck.slides.count == 2)
+        e.goTo(0)
+        e.redo()
+        #expect(e.deck.slides.count == 3)
+        e.goTo(0)
+        e.redo()
+        #expect(e.index == 2 && e.slide.notes == "x")
+        // Seen from another slide, and there and back again
+        e.goTo(0)
+        e.undo(); e.redo()
+        #expect(e.index == 2 && e.slide.notes == "x" && e.pickedIndices == [2])
+    }
 }

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>To open and save your presentations on the Desktop.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>To open and save your presentations in Documents.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>To open and save your presentations in Downloads.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>To open and save your presentations on this disk.</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>To open and save your presentations on this server.</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Novrin Presentation</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.novrin.slides.document</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>PowerPoint Presentation</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.openxmlformats.presentationml.presentation</string>
+			</array>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.novrin.slides.document</string>
+			<key>UTTypeDescription</key>
+			<string>Novrin Presentation</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.content</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>novrinslides</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+</dict>
+</plist>

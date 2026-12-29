@@ -12,7 +12,7 @@ import SlidesCore
     private(set) var editor: Editor { didSet { if editor.deck != oldValue.deck { changed() }; canvas.refresh() } }
     /// The start page with the themes is shown.
     private(set) var isStarting = true
-    var isOverview = false { didSet { if isOverview { canvas.finish(); isListFirst = true } } }
+    var isOverview = false { didSet { if isOverview { canvas.finish(); isListFirst = true; window?.makeFirstResponder(canvas) } } }
     /// Copy, delete and so on mean the slides in the list, not the things on the slide.
     var isListFirst = false
     /// Where writing goes on; nil when nothing is being written.

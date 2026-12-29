@@ -118,6 +118,14 @@ The screen stays awake while presenting.
 | `Export` | PDF, PNG, pages with notes |
 | `Show` | where a presentation is, and what each key does |
 
+| In the app | Does |
+|---|---|
+| `Desk`, `DeckModel` | the file of a window: opening, saving, safety copies, closing, export |
+| `CanvasView`, `Writer` | the slide with mouse and keys, and writing on it |
+| `Presenter` | the show, and its two windows |
+| `Root`, `Inspector`, `Sheets`, `Thumbs` | what stands around the slide |
+| `Commands` | everything the app can do, once for menu, buttons and tests |
+
 `Zip`, `XML` and `ChartArt` started as copies from Novrin Sheets, `Keeper`, `SafetyBox` and the canvas as copies from Novrin Diagram. There is no dependency on either.
 
 ## Not in this version

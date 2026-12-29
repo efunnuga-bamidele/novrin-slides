@@ -211,7 +211,7 @@ private struct TextLooks: View {
                 .menuStyle(.button).controlSize(.small).accessibilityLabel("Font")
             HStack(spacing: 5) {
                 Small(symbol: "minus", name: "Smaller text (⇧⌘-)") { Command.smaller.run(model) }
-                NumberField("Text size", value: Binding { same(looks.map(\.size)) ?? looks[0].size } set: { v in model.format("Text Size", key: "size") { s, _ in s.size = v } }, in: 1...400, width: 52)
+                NumberField("Text size", value: Binding { same(looks.map(\.size)) ?? looks.first?.size ?? 18 } set: { v in model.format("Text Size", key: "size") { s, _ in s.size = v } }, in: 1...400, width: 52)
                 Small(symbol: "plus", name: "Larger text (⇧⌘+)") { Command.larger.run(model) }
                 ColourButton(theme: t, now: same(looks.map(\.colour)), none: nil, name: "Text colour") { c in model.format("Text Colour", key: "colour") { s, _ in s.colour = c } }
             }

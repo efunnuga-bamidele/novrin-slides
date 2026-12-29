@@ -29,7 +29,7 @@ private struct Which: View {
 }
 private struct PageKind: View {
     @Bindable var model: DeckModel
-    var body: some View { Picker("On each page", selection: $model.exportChoice.page) { ForEach(Export.Page.allCases, id: \.self) { Text($0.title) } } }
+    var body: some View { Picker("Pages", selection: $model.exportChoice.page) { ForEach(Export.Page.allCases, id: \.self) { Text($0.title) } } }
 }
 
 struct ExportView: View {
