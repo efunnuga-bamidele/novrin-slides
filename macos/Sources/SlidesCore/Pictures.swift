@@ -13,7 +13,7 @@ public enum Pictures {
     public static func id(_ d: Data) -> ID { String(SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined().prefix(32)) }
 
     /// The ending of the file, from its first bytes. nil for kinds that PowerPoint does not have.
-    static func ending(_ d: Data) -> String? {
+    public static func ending(_ d: Data) -> String? {
         let b = [UInt8](d.prefix(48))
         func starts(_ x: [UInt8]) -> Bool { b.starts(with: x) }
         if starts([0x89, 0x50, 0x4E, 0x47]) { return "png" }

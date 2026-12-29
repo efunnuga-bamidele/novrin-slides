@@ -154,7 +154,6 @@ extension Deck {
     }
 
     public mutating func use(_ new: Theme) {
-        let old = theme
         // All layouts are found in the old theme, then the theme changes, then the slides move
         let ways = slides.map { s -> (SlideLayout, SlideLayout) in let l = layout(s); return (l, Self.match(l, in: new)) }
         theme = new

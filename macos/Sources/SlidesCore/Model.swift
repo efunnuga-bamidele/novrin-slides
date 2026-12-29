@@ -271,3 +271,24 @@ extension CGPoint {
         return CGPoint(x: m.x + dx * cos(a) - dy * sin(a), y: m.y + dx * sin(a) + dy * cos(a))
     }
 }
+
+extension Table {
+    /// A new row or column looks like the one beside it. Nothing happens at the largest size.
+    public mutating func insertRow(at n: Int) {
+        guard rows.count < Limits.rows, 0...rows.count ~= n else { return }
+        let like = min(max(0, n - 1), rows.count - 1)
+        cells.insert(cells[like].map { Self.empty($0) }, at: n); rows.insert(rows[like], at: n)
+    }
+    public mutating func insertColumn(at n: Int) {
+        guard columns.count < Limits.columns, 0...columns.count ~= n else { return }
+        let like = min(max(0, n - 1), columns.count - 1), all = columns.reduce(0, +)
+        for r in cells.indices { cells[r].insert(Self.empty(cells[r][like]), at: n) }
+        columns.insert(columns[like], at: n)
+        // The table keeps its width
+        let k = all / columns.reduce(0, +)
+        columns = columns.map { max(8, $0 * k) }
+    }
+    public mutating func removeRow(_ n: Int) { guard rows.count > 1, rows.indices.contains(n) else { return }; rows.remove(at: n); cells.remove(at: n) }
+    public mutating func removeColumn(_ n: Int) { guard columns.count > 1, columns.indices.contains(n) else { return }; columns.remove(at: n); for r in cells.indices { cells[r].remove(at: n) } }
+    private static func empty(_ c: Cell) -> Cell { var new = Cell(); new.fill = c.fill; new.text.paragraphs[0].style = c.text.paragraphs[0].style; return new }
+}

@@ -142,14 +142,15 @@ public final class TextLayout {
     /// How much smaller it was made to fit.
     public let scale: Double
     public let size: CGSize
-    let shift: Double
+    /// How far to the side of its room it begins, and the width it is laid out in: other than the room's only when lines do not wrap.
+    public let shift: Double, wide: Double
 
     public init(_ t: RichText, _ levels: [LevelStyle], _ theme: Theme, width: Double, height: Double? = nil, wraps: Bool = true, number: Int? = nil, fixed: (Colour, Bool)? = nil) {
         let (storage, manager, container) = (storage, manager, container)
-        let (w, z, k) = TextLock.run { Self.lay(storage, manager, container, t, levels, theme, width, height, wraps, number, fixed) }
-        shift = w; size = z; scale = k
+        let (w, z, k, a) = TextLock.run { Self.lay(storage, manager, container, t, levels, theme, width, height, wraps, number, fixed) }
+        shift = w; size = z; scale = k; wide = a
     }
-    private static func lay(_ storage: NSTextStorage, _ manager: NSLayoutManager, _ container: NSTextContainer, _ t: RichText, _ levels: [LevelStyle], _ theme: Theme, _ width: Double, _ height: Double?, _ wraps: Bool, _ number: Int?, _ fixed: (Colour, Bool)?) -> (Double, CGSize, Double) {
+    private static func lay(_ storage: NSTextStorage, _ manager: NSLayoutManager, _ container: NSTextContainer, _ t: RichText, _ levels: [LevelStyle], _ theme: Theme, _ width: Double, _ height: Double?, _ wraps: Bool, _ number: Int?, _ fixed: (Colour, Bool)?) -> (Double, CGSize, Double, Double) {
         var scale = 1.0
         container.lineFragmentPadding = 0
         manager.usesFontLeading = true
@@ -179,7 +180,7 @@ public final class TextLayout {
             scale = (low * 100).rounded(.down) / 100
             size = lay(scale)
         }
-        return (moved, size, scale)
+        return (moved, size, scale, wide)
     }
     /// Into a context whose y goes down.
     public func draw(at p: CGPoint, in c: CGContext) {
