@@ -51,6 +51,8 @@ import SlidesCore
     @ObservationIgnored private(set) var isClosed = false
 
     @ObservationIgnored lazy var canvas = CanvasView(self)
+    /// The field with the notes, while it is there.
+    @ObservationIgnored weak var notes: NotesKeeper?
     /// The window for questions. Tests answer in place of the panels and questions.
     @ObservationIgnored weak var window: NSWindow?
     @ObservationIgnored var choosePlace: (@MainActor (_ name: String, _ endings: [String]) async -> URL?)?
@@ -435,7 +437,7 @@ import SlidesCore
     /// Nothing was done with it: a new one without a change, or a file only looked at.
     private var isNothing: Bool { file == nil && !isRescued && opened == editor.deck }
     /// Whether closing at this moment loses nothing the user has not agreed to. Work may have gone on since `readyToClose`.
-    var mayGo: Bool { jobs == 0 && (isStarting || caret == nil && !canvas.isBusy && (saved == revision || givenUp == revision || isNothing)) }
+    var mayGo: Bool { jobs == 0 && (isStarting || caret == nil && !canvas.isBusy && notes?.isComposing != true && (saved == revision || givenUp == revision || isNothing)) }
     /// The closing was called off, and with it what was agreed.
     func staysOpen() { givenUp = nil }
 
@@ -469,7 +471,7 @@ import SlidesCore
         }
     }
     /// Nothing to ask and nothing to write: the app may quit at once, also when the Mac shuts down.
-    var isAtRest: Bool { jobs == 0 && (isStarting || saved == revision && !hasSafetyCopy && caret == nil) }
+    var isAtRest: Bool { jobs == 0 && (isStarting || saved == revision && !hasSafetyCopy && caret == nil && notes?.isComposing != true) }
     /// Only when `mayGo`, with no wait in between. The safety copy is gone when this returns; otherwise one that was given up would come back at the next start.
     func close() async {
         isClosed = true

@@ -67,6 +67,7 @@ final class PptxReader {
         var deck = Deck(width: Self.pt(cx), height: Self.pt(cy))
         guard Limits.slide ~= deck.width, Limits.slide ~= deck.height else { throw .damaged("The slides have a size that Novrin Slides does not open.") }
         size.skipAll()
+        self.size = deck.size
         textSize = Painter.chartText(deck)
         for (n, r) in top where r.kind == "core-properties" && !n.isEmpty { if let e = try xml(r.target) { for c in e.children where !c.allText2.isEmpty && !c.name.hasPrefix(":") { deck.properties[c.name] = c.allText2 } } }
         for k in ["extended-properties", "thumbnail"] { for r in top.values where r.kind == k { used.insert(r.target.lowercased()) } }
@@ -82,6 +83,9 @@ final class PptxReader {
             let mr = try rels(name)
             guard let themePart = mr.values.first(where: { $0.kind == "theme" })?.target, let t = try xml(themePart) else { throw Self.notWhole }
             var palette = Palette(t, m.first("clrMap"), isMain: n == 0)
+            if t.first("objectDefaults")?.children.contains(where: { $0.name != "extLst" }) == true { lose("How new shapes begin in this design", nil) }
+            if t.first("extraClrSchemeLst")?.children.isEmpty == false { lose("More colour sets of the design", nil) }
+            for f in ["majorFont", "minorFont"] { if let k = t.first("themeElements")?.first("fontScheme")?.first(f), ["ea", "cs"].contains(where: { !(k.first($0)?["typeface"] ?? "").isEmpty }) { lose(Self.scripts, nil) } }
             palette.themeRels = try rels(themePart); palette.themePart = themePart
             let at = At(part: name, rels: mr, palette: palette, slide: nil)
             let source = try master(m, at, defaults)
@@ -167,6 +171,8 @@ final class PptxReader {
     static func pt(_ emu: Double) -> Double { (emu / 12_700).rounded(to: 100) }
 
     // MARK: Names for what is left
+
+    private static let scripts = "Fonts only for other scripts, such as Chinese or Arabic"
 
     private static let harmless: Set<String> = [":creationId", ":useLocalDpi", ":hiddenFill", ":hiddenLine", ":hiddenEffects", ":hiddenScene3d", ":hiddenSp3d", ":sldGuideLst", ":guide", ":notesGuideLst", ":rowId", ":colId", ":hlinkClr", ":decorative", ":compatExt", ":uniqueId", ":designElem", ":modId", ":sldMasterId", ":designTagLst", ":designTag", ":dataModelExt", ":nonVisualDrawingProps", ":placeholderInfo"]
     private static let words: [String: String] = {
@@ -288,14 +294,14 @@ final class PptxReader {
             guard var out = base else { return nil }
             var mods: [(String, Double)] = []
             for m in c.children { m.isAsked(); mods.append((m.name, (m.number("val") ?? 0) / 100_000)) }
-            if let a = mods.last(where: { $0.0 == "alpha" }) { out.opacity = min(100, max(0, Int((a.1 * 100).rounded()))) }
+            if let a = mods.last(where: { $0.0 == "alpha" }) { out.opacity = min(100, max(0, Int(min(max(a.1 * 100, 0), 100).rounded()))) }
             mods.removeAll { $0.0 == "alpha" }
             guard !mods.isEmpty else { return out }
             // Lighter and darker, as PowerPoint's colour menu writes it
             if out.shade == 0, case .slot = out.base {
                 let mod = mods.first { $0.0 == "lumMod" }?.1, off = mods.first { $0.0 == "lumOff" }?.1
-                if mods.count == 1, let mod, mod < 1, abs(mod * 100 - (mod * 100).rounded()) < 0.001 { out.shade = -Int(((1 - mod) * 100).rounded()); return out }
-                if mods.count == 2, let mod, let off, off > 0, abs(mod + off - 1) < 0.0001, abs(off * 100 - (off * 100).rounded()) < 0.001 { out.shade = Int((off * 100).rounded()); return out }
+                if mods.count == 1, let mod, 0..<1 ~= mod, abs(mod * 100 - (mod * 100).rounded()) < 0.001 { out.shade = -Int(((1 - mod) * 100).rounded()); return out }
+                if mods.count == 2, let mod, let off, off > 0, off <= 1, abs(mod + off - 1) < 0.0001, abs(off * 100 - (off * 100).rounded()) < 0.001 { out.shade = Int((off * 100).rounded()); return out }
             }
             var r = p.palette.rgb(out)
             func linear(_ f: (Double) -> Double) {
@@ -353,8 +359,8 @@ final class PptxReader {
             c.isAsked()
             _ = c["dpi"]; _ = c["rotWithShape"]
             if c.first("tile") != nil { c.skip("tile"); lose("Pictures repeated like tiles", p) }
-            if let r = c.first("srcRect") { if r.attributes.values.contains(where: { $0 != "0" }) { lose("Cut pictures as filling", p) }; r.skipAll() }
-            if let s = c.first("stretch") { if s.first("fillRect")?.attributes.values.contains(where: { $0 != "0" }) == true { lose("Shifted pictures as filling", p) }; s.skipAll() }
+            if let r = c.first("srcRect") { if r.attributes.values.contains(where: { XML.number($0) != 0 }) { lose("Cut pictures as filling", p) }; r.skipAll() }
+            if let s = c.first("stretch") { if s.first("fillRect")?.attributes.values.contains(where: { XML.number($0) != 0 }) == true { lose("Shifted pictures as filling", p) }; s.skipAll() }
             guard let b = c.first("blip"), let id = try blip(b, p) else { return Paint.none }
             return .fill(Filling(picture: id))
         case "pattFill":
@@ -371,7 +377,7 @@ final class PptxReader {
         _ = b["cstate"]
         if b.link("link") != nil { lose("Linked pictures (never loaded)", p) }
         for c in b.children where c.name != "extLst" {
-            if c.name == "alphaModFix", c["amt"] == nil || c["amt"] == "100000" { c.isAsked(); continue }
+            if c.name == "alphaModFix", c["amt"] == nil || c.number("amt") == 100_000 { c.isAsked(); continue }
             c.isAsked(); c.skipAll(); lose("Recoloured or see-through pictures (they stay in their own colours)", p)
         }
         guard let r = b.link("embed").flatMap({ p.rels[$0] }), !r.isOutside else { return nil }
@@ -505,7 +511,8 @@ final class PptxReader {
         if e["i"] != nil { l.italic = e.isOn("i") }
         if let u = e["u"] { l.underline = u != "none"; if u != "none", u != "sng" { lose("Some kinds of underlines (they become ordinary ones)", p) } }
         if let s = e["strike"] { l.strike = s != "noStrike"; if s == "dblStrike" { lose("Text struck out twice (it becomes once)", p) } }
-        e.skip("ea", "cs", "sym", "uLnTx", "uFillTx")
+        for f in ["ea", "cs", "sym"] { if let x = e.first(f) { if let t = x["typeface"], !t.isEmpty, !t.hasPrefix("+"), t != e.first("latin")?["typeface"] { lose(Self.scripts, p) }; x.skipAll() } }
+        e.skip("uLnTx", "uFillTx")
         for c in e.children {
             switch c.name {
             case "solidFill": c.isAsked(); l.colour = colour(in: c, p)
@@ -551,7 +558,11 @@ final class PptxReader {
             let pr = q.first("pPr"), level = min(max(pr?.int("lvl") ?? 0, 0), 4)
             if (pr?.int("lvl") ?? 0) > 4 { lose("Lists with more than five levels", p) }
             let said = pr.map { paragraph($0, p) } ?? Look()
-            q.skip("endParaRPr")
+            if let end = q.first("endParaRPr") {
+                // Behind other text it is only for what would be typed next
+                if !q.children.contains(where: { ["r", "br", "fld"].contains($0.name) }), let size = end.number("sz"), size / 100 != (above[level].size ?? 18) { lose("The size of empty lines", p) }
+                end.skipAll()
+            }
             var runs: [Run] = [], first: Double?
             // In the file breaks and runs stand beside each other
             for r in q.children {
@@ -566,7 +577,8 @@ final class PptxReader {
                     if look.underline == true { s.underline = true }
                     if look.strike == true { s.strike = true }
                     if let h = rp?.first("hlinkClick") {
-                        _ = h["tooltip"]; _ = h["history"]; _ = h["invalidUrl"]; _ = h["tgtFrame"]; _ = h["endSnd"]; _ = h["highlightClick"]
+                        if let t = h["tooltip"], !t.isEmpty { lose("Hints on links", p) }
+                        _ = h["history"]; _ = h["invalidUrl"]; _ = h["tgtFrame"]; _ = h["endSnd"]; _ = h["highlightClick"]
                         if let a = h["action"], !a.isEmpty { lose("Links to other slides and actions", p); _ = h.link() } else if let t = h.link().flatMap({ p.rels[$0] }), t.isOutside {
                             s.link = t.target
                             // PowerPoint shows links in the colour for links, unless this says otherwise
@@ -640,6 +652,13 @@ final class PptxReader {
         if case .fill(let f)? = try fill(list[k], q, nil) { return f }
         return nil
     }
+    /// What moves in a master or layout. It would move on every slide made with it.
+    private func moving(_ e: Element, _ p: At) {
+        if e.first("transition") != nil || e.children.contains(where: { $0.name == "AlternateContent" && $0.contains("transition") }) { lose("Transitions", p) }
+        for a in e.children where a.name == "AlternateContent" && a.contains("transition") { a.isAsked(); a.skipAll() }
+        if e.first("timing")?.contains("childTnLst") == true { lose("Animations", p) }
+        e.skip("timing", "transition", "hf")
+    }
     private static func kind(_ type: String) -> Place.Kind? {
         switch type { case "title", "ctrTitle": .title; case "subTitle": .subtitle; case "pic": .picture; case "dt", "ftr", "sldNum", "hdr", "sldImg": nil; default: .text }
     }
@@ -652,7 +671,7 @@ final class PptxReader {
         let base = Looks(repeating: start, count: 5)
         let title = merge(base, looks(t?.first("titleStyle"), p)), body = merge(base, looks(t?.first("bodyStyle"), p)), other = merge(base, looks(t?.first("otherStyle"), p)), free = merge(other, looks(defaults, p))
         var out = MasterSource(background: try background(e, p), behind: [], free: free.map(\.level), freeLooks: free, title: title, body: body, other: other, holders: [])
-        e.skip("timing", "transition", "hf")
+        moving(e, p)
         guard let tree = e.first("cSld")?.first("spTree") else { throw Self.notWhole }
         for s in tree.children where s.name == "sp" {
             guard let ph = s.first("nvSpPr")?.first("nvPr")?.first("ph") else { continue }
@@ -682,7 +701,7 @@ final class PptxReader {
 
     private func layout(_ e: Element, _ p: At, _ m: MasterSource, id: ID, isMain: Bool) throws(Trouble) -> (SlideLayout, LayoutSource) {
         for a in ["preserve", "userDrawn", "matchingName"] { _ = e[a] }
-        e.skip("timing", "transition", "hf")
+        moving(e, p)
         guard let c = e.first("cSld"), let tree = c.first("spTree") else { throw Self.notWhole }
         let kind: SlideLayout.Kind = switch e["type"] { case "title"?: .title; case "obj"?: .content; case "twoObj"?: .columns; case "picTx"?: .picture; case "secHead"?: .section; case "titleOnly"?: .titleOnly; case "blank"?: .empty; default: .other }
         var out = SlideLayout(id: id, kind: kind, name: c["name"] ?? "Layout", places: []), holders: [Holder] = [], counts: [String: Int] = [:]
@@ -690,7 +709,8 @@ final class PptxReader {
         out.showsTheme = e.isOn("showMasterSp", otherwise: true)
         for s in tree.children where s.name == "sp" {
             guard let ph = s.first("nvSpPr")?.first("nvPr")?.first("ph") else { continue }
-            for a in ["orient", "sz", "hasCustomPrompt"] { _ = ph[a] }
+            for a in ["orient", "sz"] { _ = ph[a] }
+            if ph.isOn("hasCustomPrompt") { lose("Own hints in empty places", p) }
             let type = ph["type"] ?? "obj", idx = ph["idx"] ?? "0"
             let up = m.holders.first { h in h.type == type || type == "ctrTitle" && h.type == "title" } ?? (Self.kind(type) == nil || Self.kind(type) == .title ? nil : m.holders.first { $0.type == "body" })
             var h = try holder(s, p, type: type, idx: idx, over: up ?? Holder(type: type, idx: idx, frame: nil, looks: Self.kind(type) == .title ? m.title : Self.kind(type) == nil ? m.other : m.body, box: TextBox()))
@@ -701,6 +721,8 @@ final class PptxReader {
                 if h.fill != nil || h.stroke != nil || h.form != .rectangle { lose("Coloured places in the layouts (on the slides they stay)", nil) }
                 out.places.append(Place(name, k, h.frame ?? CGRect(x: 60, y: 60, width: 400, height: 100), box: h.box, levels: h.looks.map(\.level)))
             }
+            // The writer puts these three at the foot of each layout, where PowerPoint has them too
+            if let f = h.frame, let usual = ["dt": 0.0667, "ftr": 0.33, "sldNum": 0.7333][type], abs(f.minX / size.width - usual) > 0.03 || abs(f.midY / size.height - 0.9525) > 0.03 { lose("Own places for date, footer and number (they go to the foot)", p) }
             holders.append(h)
         }
         out.behind = try items(tree, p, Ground(levels: m.free, looks: m.freeLooks, holders: [], places: []), skippingPlaces: true)
@@ -806,6 +828,8 @@ final class PptxReader {
         return Frame(frame: CGRect(x: (o?.number("x") ?? 0) / 12_700, y: (o?.number("y") ?? 0) / 12_700, width: max(0, e?.number("cx") ?? 0) / 12_700, height: max(0, e?.number("cy") ?? 0) / 12_700), turn: (x.number("rot") ?? 0) / 60_000, flipX: x.isOn("flipH"), flipY: x.isOn("flipV"))
     }
 
+    /// Of the slides.
+    private var size = CGSize(width: 960, height: 540)
     private var counter = 0
     /// The size of text in charts.
     private var textSize = 14.0
@@ -893,7 +917,8 @@ final class PptxReader {
         return true
     }
     private func about(_ c: Element, _ p: At) -> String {
-        for a in ["id", "name", "title", "hidden"] { _ = c[a] }
+        for a in ["id", "name", "hidden"] { _ = c[a] }
+        if let t = c["title"], !t.isEmpty { lose("Titles of descriptions", p) }
         if c.first("hlinkClick") != nil || c.first("hlinkHover") != nil { c.skip("hlinkClick", "hlinkHover"); lose("Links on shapes and pictures", p) }
         return c["descr"] ?? ""
     }
@@ -906,7 +931,7 @@ final class PptxReader {
         if let g = pr?.first("prstGeom") {
             let name = g["prst"] ?? "rect", guides = g.first("avLst")?.all("gd") ?? []
             var given: [String: Double] = [:]
-            for q in guides { if let n = q["name"], let f = q["fmla"], f.hasPrefix("val "), let v = Double(f.dropFirst(4)) { given[n] = v / 100_000 } }
+            for q in guides { if let n = q["name"], let f = q["fmla"], f.hasPrefix("val "), let v = Double(f.dropFirst(4)), v.isFinite { given[n] = v / 100_000 } }
             if name.hasPrefix("bentConnector") || name.hasPrefix("curvedConnector") { return (.free, [], Self.connector(name, given["adj1"] ?? 0.5, size)) }
             guard let f = Self.figures[name] else {
                 if name != "line", name != "straightConnector1" { lose("The shape “\(name)” (it becomes a simpler one)", p) }
@@ -920,14 +945,15 @@ final class PptxReader {
             return (f, all == usual ? [] : all, nil)
         }
         guard let g = pr?.first("custGeom") else { return nil }
-        g.skip("avLst", "ahLst", "cxnLst", "rect")
+        g.skip("avLst", "ahLst", "cxnLst")
+        for q in g.first("pathLst")?.all("path") ?? [] { if (q["fill"] ?? "norm") != "norm" || !q.isOn("stroke", otherwise: true) { lose("Parts of free shapes that have no line or another filling", p) } }
         let out = custom(g, size)
         g.skipAll()
         guard let out else { lose("Free shapes that are damaged (they become rectangles)", p); return (.rectangle, [], nil) }
         return (.free, [], out)
     }
     private static func connector(_ name: String, _ a: Double, _ size: CGSize) -> Outline {
-        let w = max(1, (size.width * 100).rounded()), h = max(1, (size.height * 100).rounded()), x = (w * min(max(a, -10), 10)).rounded()
+        let w = min(1e9, max(1, (size.width * 100).rounded())), h = min(1e9, max(1, (size.height * 100).rounded())), x = (w * min(max(a, -10), 10)).rounded()
         func n(_ v: Double) -> String { String(Int(v)) }
         let path = name == "bentConnector2" ? "M 0 0 L \(n(w)) 0 L \(n(w)) \(n(h))" : name == "curvedConnector2" ? "M 0 0 C \(n((w / 2).rounded())) 0 \(n(w)) \(n((h / 2).rounded())) \(n(w)) \(n(h))"
             : name.hasPrefix("curved") ? "M 0 0 C \(n(x)) 0 \(n(x)) \(n(h)) \(n(w)) \(n(h))" : "M 0 0 L \(n(x)) 0 L \(n(x)) \(n(h)) L \(n(w)) \(n(h))"
@@ -995,6 +1021,9 @@ final class PptxReader {
                 }
             }
         }
+        var isPossible = true
+        out.applyWithBlock { e in for n in 0..<[1, 1, 2, 3, 0][Int(e.pointee.type.rawValue)] { let q = e.pointee.points[n]; if !q.x.isFinite || !q.y.isFinite { isPossible = false } } }
+        guard isPossible else { return nil }
         // Whole numbers. When there are others, small boxes are made finer.
         var isWhole = true
         out.applyWithBlock { e in for n in 0..<[1, 1, 2, 3, 0][Int(e.pointee.type.rawValue)] { let q = e.pointee.points[n]; if q.x != q.x.rounded() || q.y != q.y.rounded() { isWhole = false } } }
@@ -1085,6 +1114,7 @@ final class PptxReader {
         if textColour != nil || textFont != nil { mine = mine.map { var l = $0; l.colour = textColour ?? l.colour; l.font = textFont ?? l.font; return l } }
         let base = isPlace ? slot.places.first { $0.id == h?.id }?.levels ?? slot.levels : slot.levels
         i.text = text(body, p, mine, base: base)
+        if !i.text.isEmpty, let r = pr?.first("custGeom")?.first("rect"), !Swift.zip(["l", "t", "r", "b"], [["0", "l"], ["0", "t"], ["r", "w"], ["b", "h"]]).allSatisfy({ a, usual in usual.contains(r.attributes[a] ?? usual[0]) }) { lose("Where the text stands in free shapes", p) }
         e.skip("txXfrm")
         if special {
             // Date, footer and number are drawn only when the slide itself has them

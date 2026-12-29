@@ -31,16 +31,23 @@ import SwiftUI
     /// The self-test: covers the screen as in earnest, but nobody sees it, and Dock and menu bar stay.
     static var coversUnseen = false
 
+    /// Only one at a time: Dock, menu bar, screen and Esc belong to it.
+    private(set) static weak var running: Presenter?
+    /// Draws a slide. The self-test lets it fail.
+    static var paint: @Sendable (Slide, Deck, Int, Int) -> CGImage? = { Painter().image($0, $1, number: $2, width: $3) }
+
     /// Where things go: the slides to a screen on which the window is not, the presenter's view to the one where it is.
     static func places(_ count: Int, window: Int) -> (slides: Int, notes: Int?) { count > 1 ? (window == 0 ? 1 : 0, min(window, count - 1)) : (0, nil) }
 
     @discardableResult static func start(_ m: DeckModel, fromStart: Bool, rehearse: Bool) -> Presenter? {
         guard m.presenter == nil, !m.isStarting else { return nil }
+        guard running == nil else { m.say("Another presentation is running", "Only one can run at a time. End it with Esc first."); return nil }
         m.canvas.finish()
         let hidden = m.deck.slides.map(\.isHidden), show = Show(hidden, from: fromStart ? 0 : m.editor.index)
         guard !show.isOver else { m.say("There is nothing to show", "All slides are hidden. Show one first, in the menu Slide."); return nil }
         let p = Presenter(m, show, rehearse)
         m.presenter = p
+        running = p
         p.open(m)
         return p
     }
@@ -96,6 +103,7 @@ import SwiftUI
         guard model?.presenter === self else { return }
         let at = show.current
         model?.presenter = nil
+        if Self.running === self { Self.running = nil }
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         watchers.forEach(NotificationCenter.default.removeObserver)
@@ -157,16 +165,21 @@ import SwiftUI
     }
     @ObservationIgnored private var lastShown: Int?
     @ObservationIgnored private var lastAt = -1
+    /// Tried again the next time somebody comes by.
+    @ObservationIgnored private var failed: Set<Int> = []
     private func draw(_ n: Int) {
         guard images[n] == nil, coming.insert(n).inserted else { return }
-        let deck = deck, width = width
+        failed.remove(n)
+        let deck = deck, width = width, paint = Self.paint
         Task { [weak self] in
-            let i = try? await Backstage.run { Painter().image(deck.slides[n], deck, number: n + 1, width: width) }
+            // When there is no room for it, once more and smaller
+            let i = try? await Backstage.run { paint(deck.slides[n], deck, n + 1, width) ?? paint(deck.slides[n], deck, n + 1, width / 3) }
             guard let self else { return }
             self.coming.remove(n)
             // Wanted still? The user may be further already.
-            guard let i, n == self.show.current || n == self.show.next || self.show.at > 0 && n == self.show.slides[self.show.at - 1] else { return }
-            self.images[n] = i
+            if i == nil { self.failed.insert(n) }
+            guard n == self.show.current || n == self.show.next || self.show.at > 0 && n == self.show.slides[self.show.at - 1] else { return }
+            if let i { self.images[n] = i }
             self.put()
         }
     }
@@ -175,13 +188,18 @@ import SwiftUI
         guard let stage, showing != show.screen else { return }
         switch show.screen {
         case .slide(let n):
-            guard let i = images[n] else { return }
+            guard let i = images[n] else {
+                guard failed.contains(n) else { return }
+                stage.view.show(.words("This slide cannot be shown. The next key goes on."), .none)
+                lastShown = nil; lastAt = show.at
+                break
+            }
             // Transitions only forwards, and not when a black screen goes away
             stage.view.show(.image(i), show.at > lastAt && n != lastShown ? deck.slides[n].transition : .none)
             lastShown = n; lastAt = show.at
         case .black: stage.view.show(.colour(.black), .none)
         case .white: stage.view.show(.colour(.white), .none)
-        case .end: stage.view.show(.end, .none); lastAt = show.at
+        case .end: stage.view.show(.words("The end. One more click closes the presentation."), .none); lastAt = show.at
         }
         showing = show.screen
     }
@@ -240,7 +258,7 @@ final class StageWindow: NSWindow, NSWindowDelegate {
 
 /// Two layers: the slide that is there and the one that goes.
 final class StageView: NSView {
-    enum Content { case image(CGImage), colour(NSColor), end }
+    enum Content { case image(CGImage), colour(NSColor), words(String) }
     private var now: CALayer?
     /// For the tests.
     private(set) var shown = ""
@@ -267,11 +285,11 @@ final class StageView: NSView {
         switch c {
         case .image(let i): new.contents = i; new.contentsGravity = .resizeAspect; new.backgroundColor = .black; shown = "slide"
         case .colour(let k): new.backgroundColor = k.cgColor; shown = k == .black ? "black" : "white"
-        case .end:
+        case .words(let t):
             new.backgroundColor = .black
-            shown = "end"
+            shown = t
             let l = CATextLayer()
-            l.string = "\nThe end. One more click closes the presentation."
+            l.string = "\n" + t
             l.fontSize = 15; l.alignmentMode = .center; l.foregroundColor = CGColor(gray: 0.55, alpha: 1); l.contentsScale = new.contentsScale; l.frame = bounds
             new.addSublayer(l)
         }

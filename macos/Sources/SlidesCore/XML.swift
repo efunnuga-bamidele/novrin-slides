@@ -16,8 +16,9 @@ final class Element {
     /// `r:id`, `r:embed` and so on, whatever the prefix is.
     func link(_ name: String = "id") -> String? { guard let k = attributes.keys.first(where: { $0.hasSuffix(":" + name) }) else { return nil }; return self[k] }
     func isOn(_ a: String, otherwise: Bool = false) -> Bool { self[a].map { $0 == "1" || $0 == "true" || $0 == "on" } ?? otherwise }
-    func number(_ a: String) -> Double? { self[a].flatMap { Double($0) }.flatMap { $0.isFinite ? $0 : nil } }
-    func int(_ a: String) -> Int? { self[a].flatMap { Int($0) } }
+    func number(_ a: String) -> Double? { self[a].flatMap(XML.number) }
+    /// None that is so large that reckoning with it could overflow.
+    func int(_ a: String) -> Int? { self[a].flatMap { Int($0) }.flatMap { -1_000_000_000_000...1_000_000_000_000 ~= $0 ? $0 : nil } }
 
     func first(_ n: String) -> Element? { let e = children.first { $0.name == n }; e?.isKnown = true; return e }
     func all(_ n: String) -> [Element] { let e = children.filter { $0.name == n }; for x in e { x.isKnown = true }; return e }
@@ -52,6 +53,13 @@ enum XML {
         "http://schemas.openxmlformats.org/package/2006/metadata/core-properties", "http://purl.org/dc/elements/1.1/", "http://purl.org/dc/terms/",
         "http://schemas.microsoft.com/office/drawing/2008/diagram",
     ]
+    /// Also as the strict kind of the standard writes them: `75%` is 75000, and a length may have a unit, which becomes EMU.
+    static func number(_ s: String) -> Double? {
+        let units: [(String, Double)] = [("%", 1_000), ("in", 914_400), ("cm", 360_000), ("mm", 36_000), ("pt", 12_700), ("pc", 152_400), ("pi", 152_400)]
+        let u = s.last?.isNumber == true ? nil : units.first { s.hasSuffix($0.0) }
+        guard let v = Double(u.map { s.dropLast($0.0.count) } ?? s[...]).map({ u == nil ? $0 : ($0 * u!.1).rounded(to: 1_000) }), v.isFinite else { return nil }
+        return v
+    }
     static func isHarmless(_ a: String) -> Bool { a.hasPrefix("xmlns") || a == "mc:Ignorable" || a == "xml:space" || a == "id" }
 
     static func read(_ data: Data) throws(Trouble) -> Element {

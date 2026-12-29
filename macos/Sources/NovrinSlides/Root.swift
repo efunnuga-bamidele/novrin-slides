@@ -380,9 +380,39 @@ private struct NotesField: View {
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Tone.edge))
     }
 }
+/// Brings what is typed into the notes of the slide it was typed for.
+@MainActor final class NotesKeeper: NSObject, NSTextViewDelegate {
+    let model: DeckModel
+    weak var view: NSTextView?
+    /// Whose notes the field shows.
+    private var slide: ID
+    init(_ m: DeckModel) { model = m; slide = m.slide.id; super.init(); m.notes = self }
+
+    /// Letters are being put together, as for Japanese or with a dead key. They are not in the presentation yet.
+    var isComposing: Bool { view?.hasMarkedText() ?? false }
+    /// Takes them as they are.
+    func finish() {
+        guard let view, view.hasMarkedText() else { return }
+        view.unmarkText()
+        take(view.string)
+    }
+    /// The presentation or the slide is another one now.
+    func show() {
+        guard let view else { return }
+        let now = model.slide.notes, isOther = slide != model.slide.id
+        if isOther, view.hasMarkedText() { view.inputContext?.discardMarkedText(); view.unmarkText() }
+        slide = model.slide.id
+        if view.string != now, !view.hasMarkedText() { view.string = now }
+    }
+    private func take(_ s: String) { if slide == model.slide.id, s != model.slide.notes { model.edit { $0.setNotes(s) } } }
+
+    func textView(_ t: NSTextView, shouldChangeTextIn r: NSRange, replacementString s: String?) -> Bool { (t.string as NSString).length - r.length + ((s ?? "") as NSString).length <= Limits.notes || (s ?? "").isEmpty }
+    func textDidChange(_ n: Notification) { if let view, !view.hasMarkedText() { take(view.string) } }
+    func textView(_ t: NSTextView, doCommandBy s: Selector) -> Bool { if s == #selector(NSResponder.cancelOperation(_:)) { t.window?.makeFirstResponder(model.canvas); return true }; return false }
+}
 private struct NotesText: NSViewRepresentable {
     let model: DeckModel
-    func makeCoordinator() -> Coordinator { Coordinator(model) }
+    func makeCoordinator() -> NotesKeeper { NotesKeeper(model) }
     func makeNSView(context: Context) -> NSScrollView {
         let s = NSTextView.scrollableTextView(), t = s.documentView as! NSTextView
         t.isRichText = false; t.allowsUndo = false; t.drawsBackground = false
@@ -390,21 +420,16 @@ private struct NotesText: NSViewRepresentable {
         t.textContainerInset = NSSize(width: 10, height: 9)
         t.isAutomaticQuoteSubstitutionEnabled = false; t.isAutomaticDashSubstitutionEnabled = false; t.isAutomaticTextReplacementEnabled = false
         t.delegate = context.coordinator
+        context.coordinator.view = t
         t.setAccessibilityLabel("Notes")
         s.drawsBackground = false; s.hasVerticalScroller = true; s.scrollerStyle = .overlay; s.autohidesScrollers = true
         t.string = model.slide.notes
         return s
     }
     func updateNSView(_ s: NSScrollView, context: Context) {
-        let t = s.documentView as! NSTextView, now = model.slide.notes
-        if t.string != now, !t.hasMarkedText() { t.string = now }
+        let t = s.documentView as! NSTextView
+        _ = model.slide
+        context.coordinator.show()
         t.typingAttributes = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.white]
-    }
-    @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
-        let model: DeckModel
-        init(_ m: DeckModel) { model = m }
-        func textView(_ t: NSTextView, shouldChangeTextIn r: NSRange, replacementString s: String?) -> Bool { (t.string as NSString).length - r.length + ((s ?? "") as NSString).length <= Limits.notes || (s ?? "").isEmpty }
-        func textDidChange(_ n: Notification) { guard let t = n.object as? NSTextView, !t.hasMarkedText(), t.string != model.slide.notes else { return }; let s = t.string; model.edit { $0.setNotes(s) } }
-        func textView(_ t: NSTextView, doCommandBy s: Selector) -> Bool { if s == #selector(NSResponder.cancelOperation(_:)) { t.window?.makeFirstResponder(model.canvas); return true }; return false }
     }
 }

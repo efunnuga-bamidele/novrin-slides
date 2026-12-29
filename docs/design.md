@@ -91,9 +91,15 @@ Read and written: `.pptx`. `.pptm` opens too, its macros are named and never run
 
 **What is not known is named, not dropped in silence.** The reader marks every element and attribute it understands, or that means nothing for the look; everything left over is put into words and listed with the slides it is on. Examples: animations, videos and sounds, macros, SmartArt, comments, shadows and other effects, other kinds of charts, joined table cells, sections, linked pictures (which are never loaded).
 
+**What goes without a warning**, because every PowerPoint file has it and nothing on the slides changes: names of things in the selection list, the language of texts, the mark "decorative", company and manager in the properties, the lists of fonts for single scripts and the ready-made styles in a theme (where a shape uses one, its look is kept), the master of the notes pages (a plain one is written). Places for date, footer and number are written at the foot of every layout; when a template had them elsewhere, that is named.
+
+The strict kind of the standard (`75%` instead of `75000`, lengths such as `1in`) is read like the ordinary one. Two things in one place: the second becomes a free one with the same look. Numbers that are impossible are left out or brought within the limits.
+
 Fonts are named in a file but not put into it. PowerPoint on another computer shows another font when it does not have ours.
 
 ## Presenting
+
+Only one presentation runs at a time, whatever the number of windows. A slide that cannot be drawn is tried once more and smaller; then the screen says so, and the next key goes on.
 
 A window without a frame covers one screen; the slides are drawn once, in the screen's own pixels, and Core Animation moves them. With two screens the slides go to the second and the presenter's view to the first. The presenter's view has the current and the next slide, the notes, the time gone by and the clock. **Rehearse** shows both in ordinary windows. Transitions: none, fade, push, wipe; half a second. With Reduce Motion there are none.
 

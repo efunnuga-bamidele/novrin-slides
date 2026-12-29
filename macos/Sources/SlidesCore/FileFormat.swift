@@ -321,7 +321,12 @@ extension Deck {
             var used = Set<ID>()
             s.items = Self.gathered(s.items.map { i in
                 var i = item(i)
-                if let p = i.place, !l.places.contains(where: { $0.id == p }) || !used.insert(p).inserted { i.place = nil }
+                if let id = i.place {
+                    let p = l.places.first { $0.id == id }
+                    if p == nil || !used.insert(id).inserted { i.place = nil }
+                    // The second thing in a place becomes free, and says itself what the place said
+                    if let p, i.place == nil, i.takesText { i.text = i.text.kept(p.levels, over: d.theme.free) }
+                }
                 return i
             })
             d.slides[n] = s

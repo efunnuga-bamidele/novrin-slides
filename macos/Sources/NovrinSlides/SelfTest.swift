@@ -285,6 +285,19 @@ import PDFKit
         await expect("⌘S saves in a file") { m.file == file && deck(file) == m.deck.inOrder() }
         change("Later")
         await expect("later changes are saved by themselves") { m.saved == m.revision && deck(file)?.slides[0].notes == "Later" }
+        // Letters being put together in the notes, as in Japanese
+        if let t = m.notes?.view {
+            func compose(_ x: String) { t.setMarkedText(x, selectedRange: NSRange(location: (x as NSString).length, length: 0), replacementRange: NSRange(location: 0, length: (t.string as NSString).length)) }
+            compose("かな")
+            say("half-made letters in the notes keep the window open", !m.mayGo && !m.isAtRest && m.slide.notes == "Later")
+            let isKept = await m.save()
+            say("and saving takes them along", isKept && m.slide.notes == "かな" && deck(file)?.slides[0].notes == "かな")
+            compose("い")
+            m.edit { $0.goTo(1) }
+            await rest(0.1)
+            say("they never end up on another slide", m.slide.notes == m.deck.slides[1].notes && !m.slide.notes.contains("い") && t.string == m.slide.notes)
+            m.edit { $0.goTo(0) }
+        } else { say("the notes are there", false) }
         try! FileFormat.encode(Demo.deck("forest")).write(to: file)
         change("Mine")
         await expect("a file changed by another program is not overwritten") { m.notices.contains { $0.kind == .saving } && deck(file)?.theme.id == "forest" }
@@ -440,7 +453,7 @@ import PDFKit
             await press(119, "", in: stage)
             say("End goes to the last one that is not hidden", p.show.current == 5)
             await press(124, right, in: stage)
-            say("after the last slide comes a black page", stage.view.shown == "end" && m.presenter != nil)
+            say("after the last slide comes a black page", stage.view.shown.hasPrefix("The end") && m.presenter != nil)
             await press(123, "", in: stage)
             let start = Date()
             if isWhole { p.stage!.cancelOperation(nil) } else { await press(53, "\u{1b}", in: p.desk ?? stage) }
@@ -456,6 +469,32 @@ import PDFKit
             end(p)
             say("\(what) ends it", m.presenter == nil && p.stage == nil && p.desk == nil)
         }
+        // A second one, from another window
+        let (d2, m2, _) = await window(app)
+        m2.start(with: Demo.deck().theme)
+        if let p = Presenter.start(m, fromStart: true, rehearse: false) {
+            say("a second presentation does not start beside the first", Presenter.start(m2, fromStart: true, rehearse: false) == nil && m2.presenter == nil && m2.notices.contains { $0.title.contains("is running") } && m.presenter === p)
+            p.press(.escape)
+        } else { say("starts before the second", false) }
+        let second = Presenter.start(m2, fromStart: true, rehearse: false)
+        say("and does when the first is over", second != nil && m.presenter == nil)
+        second?.end()
+        await d2.shut()
+        // Slides for which there is no memory
+        let paint = Presenter.paint
+        Presenter.paint = { s, d, n, w in n == 2 ? nil : paint(s, d, n, w) }
+        if let p = Presenter.start(m, fromStart: true, rehearse: false), let stage = p.stage {
+            await expect("the slide before one that fails") { stage.view.shown == "slide" }
+            p.press(.next)
+            await expect("a slide that cannot be drawn says so") { stage.view.shown.contains("cannot be shown") }
+            p.press(.next)
+            await expect("and the next one is there again") { stage.view.shown == "slide" && p.show.current == 2 }
+            Presenter.paint = paint
+            p.press(.back)
+            await expect("going back tries it again") { stage.view.shown == "slide" && p.show.current == 1 }
+            p.end()
+        }
+        Presenter.paint = paint
         Presenter.coversUnseen = false
         m.edit { $0.pickAllSlides(); $0.setHidden(true) }
         say("with all slides hidden it says so", Presenter.start(m, fromStart: true, rehearse: false) == nil && m.notices.contains { $0.title.contains("nothing to show") })

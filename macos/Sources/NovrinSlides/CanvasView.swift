@@ -519,6 +519,7 @@ final class CanvasView: NSView, NSMenuItemValidation {
     /// Before anything else is done with the presentation: ends writing and dragging.
     func finish() {
         endText()
+        model.notes?.finish()
         if isBusy { release() } else { drag = .none }
     }
     private func dropText() {
