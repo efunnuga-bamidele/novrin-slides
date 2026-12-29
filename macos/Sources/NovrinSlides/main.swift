@@ -92,7 +92,7 @@ import UniformTypeIdentifiers
         if shown { w.window.makeKeyAndOrderFront(nil) }
         return w
     }
-    private static func isSame(_ a: URL, _ b: URL) -> Bool {
+    static func isSame(_ a: URL, _ b: URL) -> Bool {
         let x = a.resolvingSymlinksInPath(), y = b.resolvingSymlinksInPath()
         if x.path == y.path { return true }
         func number(_ u: URL) -> (any NSObjectProtocol)? { try? u.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier }

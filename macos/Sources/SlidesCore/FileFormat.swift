@@ -212,14 +212,14 @@ public enum FileFormat {
 extension String {
     /// Without signs that no file can hold. `breaks` says what becomes of line breaks.
     func clean(breaks: String) -> String {
-        guard unicodeScalars.contains(where: { $0.value < 32 || $0.value == 0x85 || $0.value == 0x2029 || $0.value == 0xFFFE || $0.value == 0xFFFF || $0.value == 0xFFFC || breaks != "\u{2028}" && $0.value == 0x2028 }) else { return self }
+        guard unicodeScalars.contains(where: { $0.value < 32 || $0.value == 0x85 || $0.value == 0x2029 || $0.value == 0xFFFE || $0.value == 0xFFFF || $0.value == 0xFFFC || $0.value == 0xFEFF || breaks != "\u{2028}" && $0.value == 0x2028 }) else { return self }
         var out = "", wasReturn = false
         for u in unicodeScalars {
             switch u.value {
             case 9: out.unicodeScalars.append(u)
             case 10 where wasReturn: break
             case 10, 11, 12, 13, 0x85, 0x2028, 0x2029: out += breaks
-            case 0..<32, 0xFFFC, 0xFFFE, 0xFFFF: break
+            case 0..<32, 0xFEFF, 0xFFFC, 0xFFFE, 0xFFFF: break
             default: out.unicodeScalars.append(u)
             }
             wasReturn = u.value == 13
@@ -299,9 +299,11 @@ extension Deck {
         var d = self
         d.width = r(d.width, Limits.slide); d.height = r(d.height, Limits.slide)
         d.properties = d.properties.mapValues { $0.clean(breaks: " ") }.filter { !$0.value.isEmpty }
+        d.theme.name = d.theme.name.clean(breaks: " ")
         d.theme.background = fill(d.theme.background)!; d.theme.free = levels(d.theme.free); d.theme.behind = Self.gathered(d.theme.behind.map(item))
         for n in d.theme.layouts.indices {
             var l = d.theme.layouts[n]
+            l.name = l.name.clean(breaks: " ")
             l.background = fill(l.background); l.behind = Self.gathered(l.behind.map(item))
             for k in l.places.indices {
                 var p = l.places[k]

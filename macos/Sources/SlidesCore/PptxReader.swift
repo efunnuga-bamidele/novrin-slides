@@ -69,7 +69,7 @@ final class PptxReader {
         size.skipAll()
         self.size = deck.size
         textSize = Painter.chartText(deck)
-        for (n, r) in top where r.kind == "core-properties" && !n.isEmpty { if let e = try xml(r.target) { for c in e.children where !c.allText2.isEmpty && !c.name.hasPrefix(":") { deck.properties[c.name] = c.allText2 } } }
+        for (n, r) in top where r.kind == "core-properties" && !n.isEmpty { if let e = try xml(r.target) { for c in e.children where !c.allText2.isEmpty && !c.name.hasPrefix(":") { deck.properties[c.name] = XML.decoded(c.allText2) } } }
         for k in ["extended-properties", "thumbnail"] { for r in top.values where r.kind == k { used.insert(r.target.lowercased()) } }
         for r in top.values where r.kind == "custom-properties" { used.insert(r.target.lowercased()); lose("Own document properties", nil) }
 
@@ -90,7 +90,7 @@ final class PptxReader {
             let at = At(part: name, rels: mr, palette: palette, slide: nil)
             let source = try master(m, at, defaults)
             if n == 0 {
-                deck.theme = Theme(id: "file", name: t["name"] ?? "Theme", colours: Slot.allCases.map { palette.rgb($0) }, headFont: palette.head, bodyFont: palette.body, background: source.background ?? Filling(Colour(.paper)), behind: source.behind, free: source.free, layouts: [])
+                deck.theme = Theme(id: "file", name: t["name"].map(XML.decoded) ?? "Theme", colours: Slot.allCases.map { palette.rgb($0) }, headFont: palette.head, bodyFont: palette.body, background: source.background ?? Filling(Colour(.paper)), behind: source.behind, free: source.free, layouts: [])
             } else { lose("The second design of the file (its colours and fonts no longer change with the theme)", nil) }
             let names = m.first("sldLayoutIdLst")?.all("sldLayoutId").compactMap { $0.link().flatMap { mr[$0]?.target } } ?? []
             for l in names where numbers[l] == nil {
@@ -704,7 +704,7 @@ final class PptxReader {
         moving(e, p)
         guard let c = e.first("cSld"), let tree = c.first("spTree") else { throw Self.notWhole }
         let kind: SlideLayout.Kind = switch e["type"] { case "title"?: .title; case "obj"?: .content; case "twoObj"?: .columns; case "picTx"?: .picture; case "secHead"?: .section; case "titleOnly"?: .titleOnly; case "blank"?: .empty; default: .other }
-        var out = SlideLayout(id: id, kind: kind, name: c["name"] ?? "Layout", places: []), holders: [Holder] = [], counts: [String: Int] = [:]
+        var out = SlideLayout(id: id, kind: kind, name: c["name"].map(XML.decoded) ?? "Layout", places: []), holders: [Holder] = [], counts: [String: Int] = [:]
         out.background = try background(e, p)
         out.showsTheme = e.isOn("showMasterSp", otherwise: true)
         for s in tree.children where s.name == "sp" {
@@ -920,7 +920,7 @@ final class PptxReader {
         for a in ["id", "name", "hidden"] { _ = c[a] }
         if let t = c["title"], !t.isEmpty { lose("Titles of descriptions", p) }
         if c.first("hlinkClick") != nil || c.first("hlinkHover") != nil { c.skip("hlinkClick", "hlinkHover"); lose("Links on shapes and pictures", p) }
-        return c["descr"] ?? ""
+        return XML.decoded(c["descr"] ?? "")
     }
 
     static let figures: [String: Figure] = ["rect": .rectangle, "roundRect": .rounded, "ellipse": .ellipse, "triangle": .triangle, "rtTriangle": .rightTriangle, "diamond": .diamond, "parallelogram": .parallelogram, "trapezoid": .trapezoid, "pentagon": .pentagon, "hexagon": .hexagon, "octagon": .octagon, "mathPlus": .plus, "plus": .plus, "star5": .star, "heart": .heart, "rightArrow": .arrowRight, "leftArrow": .arrowLeft, "upArrow": .arrowUp, "downArrow": .arrowDown, "leftRightArrow": .arrowBoth, "chevron": .chevron, "homePlate": .homePlate, "wedgeRoundRectCallout": .speech, "wedgeEllipseCallout": .roundSpeech, "donut": .ring, "frame": .frame, "can": .cylinder, "leftBracket": .bracketLeft, "rightBracket": .bracketRight, "moon": .moon, "cloud": .cloud,
@@ -1240,7 +1240,7 @@ final class PptxReader {
         }
         func values(_ e: Element?) -> [Int: String] {
             var out: [Int: String] = [:], count = 0
-            e?.walk { x in if ["strCache", "numCache", "strLit", "numLit"].contains(x.name) || x.name == "lvl" && out.isEmpty { for q in x.all("pt") { if let n = q.int("idx"), 0..<100_000 ~= n { out[n] = q.first("v")?.text ?? "" } }; count = max(count, x.first("ptCount")?.int("val") ?? 0) } }
+            e?.walk { x in if ["strCache", "numCache", "strLit", "numLit"].contains(x.name) || x.name == "lvl" && out.isEmpty { for q in x.all("pt") { if let n = q.int("idx"), 0..<100_000 ~= n { out[n] = XML.decoded(q.first("v")?.text ?? "") } }; count = max(count, x.first("ptCount")?.int("val") ?? 0) } }
             if count > 0, count <= 100_000, out[count - 1] == nil { out[-1] = String(count) }
             return out
         }
@@ -1249,7 +1249,7 @@ final class PptxReader {
         for s in k.all("ser") {
             let l = list(values(s.first("cat") ?? s.first("xVal"))).map { $0 ?? "" }
             if l.count > labels.count { labels = l }
-            series.append(Chart.Series(list(values(s.first("tx"))).first.flatMap { $0 } ?? s.first("tx")?.first("v")?.text ?? "", list(values(s.first("val") ?? s.first("yVal"))).map { $0.flatMap(Double.init).flatMap { $0.isFinite ? $0 : nil } }))
+            series.append(Chart.Series(list(values(s.first("tx"))).first.flatMap { $0 } ?? s.first("tx")?.first("v").map { XML.decoded($0.text) } ?? "", list(values(s.first("val") ?? s.first("yVal"))).map { $0.flatMap(Double.init).flatMap { $0.isFinite ? $0 : nil } }))
         }
         guard !series.isEmpty else { return nil }
         if series.count > Limits.series || series.contains(where: { $0.values.count > Limits.values }) || labels.count > Limits.values {
@@ -1258,7 +1258,7 @@ final class PptxReader {
         }
         var title = ""
         if !(c.first("autoTitleDeleted")?.isOn("val", otherwise: true) ?? false), let t = c.first("title") {
-            title = t.allText
+            title = XML.decoded(t.allText)
             // Without words of its own PowerPoint shows the name of the only row
             if title.isEmpty, series.count == 1 { title = series[0].name }
         }

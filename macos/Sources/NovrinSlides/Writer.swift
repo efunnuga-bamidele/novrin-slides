@@ -28,7 +28,14 @@ import SlidesCore
         if t.isEmpty { view.typingAttributes = attributes(cell == nil ? canvas.model.editor.startStyle(i) : RunStyle(), last!) }
     }
 
-    private var now: (Item, RichText, [LevelStyle], (Colour, Bool)?)? { model.editor.item(item).map { i in let (t, l, f) = model.text(of: i, cell); return (i, t, l, f) } }
+    private var now: (Item, RichText, [LevelStyle], (Colour, Bool)?)? {
+        model.editor.item(item).map { i in
+            var (t, l, f) = model.text(of: i, cell)
+            // The number as the field shows it, so that every letter has the same place in both
+            for p in t.paragraphs.indices { for r in t.paragraphs[p].runs.indices where t.paragraphs[p].runs[r].field == .number { t.paragraphs[p].runs[r].text = String(model.editor.index + 1) } }
+            return (i, t, l, f)
+        }
+    }
     private func attributes(_ s: RunStyle, _ p: ParagraphStyle) -> TextArt.Attributes { TextArt.attributes(s, p, now?.2 ?? model.deck.theme.free, model.deck.theme, fixed: now?.3) }
     private var length: Int { view.textStorage!.length }
     var range: Range<Int> { let r = view.selectedRange(); return r.location..<r.location + r.length }

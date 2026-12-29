@@ -81,6 +81,44 @@ import Testing
             await m.close()
         }
     }
+    /// The field shows "12" where the presentation has "‹#›".
+    @Test func looksGoToTheRightLettersBehindASlideNumber() async throws {
+        try await desk { d, _ in
+            let m = DeckModel(d)
+            m.start(with: Theme.all(CGSize(width: 960, height: 540))[0])
+            let id = m.slide.items[0].id
+            m.edit { $0.setText(id, RichText([Paragraph([Run("Page ", RunStyle()), Run("‹#›", RunStyle(), field: .number), Run(" of many", RunStyle())])])) }
+            m.canvas.startText(id)
+            let w = try #require(m.canvas.writer), all = w.view.string as NSString
+            #expect(all == "Page 1 of many")
+            w.view.setSelectedRange(all.range(of: "many"))
+            w.format("Bold", key: nil) { s, _ in s.bold = true }
+            m.canvas.finish()
+            let runs = m.slide.items[0].text.paragraphs[0].runs
+            #expect(runs.filter { $0.style.bold == true }.map(\.text) == ["many"] && runs.contains { $0.field == .number }, "\(runs)")
+        }
+    }
+    /// The same file under another name is still the open one, and what it would lose is asked.
+    @Test func savingOverTheOpenFileThroughALinkAsks() async throws {
+        try await desk { d, root in
+            let file = root.appendingPathComponent("a.pptx"), link = root.appendingPathComponent("b.pptx")
+            var z = try Zip(PptxWriter.write(Deck())), parts = [("ppt/comments/comment1.xml", Data("<x/>".utf8))]
+            for n in z.names { parts.append((n, try z.read(n)!)) }
+            let bytes = try Zip.write(parts)
+            try bytes.write(to: file)
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+            let m = DeckModel(d)
+            try await m.open(link)
+            #expect(!m.losses.isEmpty)
+            m.edit { $0.setNotes("Changed") }
+            var wasAsked = false
+            m.answerLosses = { _ in wasAsked = true; return .alertSecondButtonReturn }
+            m.choosePlace = { _, _ in file }
+            let isSaved = await m.saveAs()
+            #expect(wasAsked && !isSaved)
+            #expect(try Data(contentsOf: file) == bytes)
+        }
+    }
     @Test func aFileThatIsGoneIsNotLost() async throws {
         try await desk { d, root in
             let f = root.appendingPathComponent("a.\(FileFormat.ending)")

@@ -341,7 +341,7 @@ import SlidesCore
         canvas.finish()
         let pptx = "pptx", first = kind == .own ? FileFormat.ending : pptx
         guard !isStarting, let place = await ask(title, only.map { [$0] } ?? [first, first == pptx ? FileFormat.ending : pptx]) else { return false }
-        if place.standardizedFileURL == file?.standardizedFileURL, !isBlocked, isWritable { return await save() }
+        if let file, AppDelegate.isSame(place, file), !isBlocked, isWritable { return await save() }
         guard !isOpenElsewhere(place) else {
             say("“\(place.lastPathComponent)” is open", "It is open in another window. Choose another name, or close that window first.")
             return false
@@ -498,7 +498,7 @@ import SlidesCore
         defer { jobs -= 1 }
         do {
             let keeper = desk.keeper
-            if c.format == .pptx, isOpenElsewhere(place) || place.standardizedFileURL == file?.standardizedFileURL { throw Trouble.refused("This file is open. Choose another name.") }
+            if c.format == .pptx, isOpenElsewhere(place) || file.map({ AppDelegate.isSame(place, $0) }) == true { throw Trouble.refused("This file is open. Choose another name.") }
             try await Backstage.run {
                 switch c.format {
                 case .pdf: try Export.pdf(deck, numbers, c.page, title: title).write(to: place, options: .atomic)

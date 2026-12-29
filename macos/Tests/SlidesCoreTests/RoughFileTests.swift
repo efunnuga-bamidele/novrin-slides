@@ -107,4 +107,16 @@ import Testing
         #expect(has(link, "hints on links"))
         #expect(has(try F.read(rect("").replacingOccurrences(of: "name=\"x\"", with: "name=\"x\" title=\"T\"")), "titles"))
     }
+    /// Signs nobody sees, and words that look like the file's own spelling of a sign, must not keep anybody from saving.
+    @Test(arguments: ["\u{FEFF}Hello", "Hel\u{FEFF}lo", "a _x000D_ b", "_x0041_", "_x005F_x000D_", "\u{200B}a\u{200F}"]) func oddWordsCanBeSaved(_ t: String) throws {
+        var d = Deck(slides: [Deck.newSlide(Deck().theme.layout(.title))])
+        d.slides[0].items[0].text = RichText(t); d.slides[0].items[0].about = t; d.slides[0].notes = t
+        var c = Item(.chart, id: "c", at: CGRect(x: 10, y: 10, width: 300, height: 200))
+        c.chart = Chart(.bars, title: t, labels: [t, "b"], series: [.init(t, [1, 2])]); c.about = t
+        d.slides[0].items.append(c)
+        d.theme.name = t; d.theme.layouts[0].name = t; d.properties["title"] = t
+        let back = try Opened.read(PptxWriter.write(d)), now = t.replacingOccurrences(of: "\u{FEFF}", with: ""), i = back.deck.slides[0].items
+        #expect(back.losses.isEmpty && i[0].text.plain == now && i[0].about == now && back.deck.slides[0].notes == now && i.last!.chart?.title == now && i.last!.chart?.labels[0] == now && i.last!.chart?.series[0].name == now)
+        #expect(back.deck.theme.layouts[0].name == now && back.deck.properties["title"] == now)
+    }
 }
