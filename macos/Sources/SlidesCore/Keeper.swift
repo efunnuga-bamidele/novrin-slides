@@ -69,6 +69,9 @@ public struct Keeper: Sendable {
         case .this(let known):
             // Permissions, tags and other extras go along; the dates are new
             copyfile(url.path, temporary.path, nil, copyfile_flags_t(COPYFILE_SECURITY | COPYFILE_XATTR))
+            // It brings the old date along, and then a backup would take the file for unchanged
+            var times = [timespec(tv_sec: 0, tv_nsec: Int(UTIME_OMIT)), timespec(tv_sec: 0, tv_nsec: Int(UTIME_NOW))]
+            utimensat(AT_FDCWD, temporary.path, &times, 0)
             if keepOld, let earlier { try keep(url, in: earlier) }
             guard try swap(temporary, url) else {
                 // USB sticks and some servers cannot swap. Look once more, then replace in one step.

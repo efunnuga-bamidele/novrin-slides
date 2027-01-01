@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- A changed file gets a new date when it is saved. Before, it kept the date of the old one: Finder showed the wrong day, and programs that compare dates, as some backups do, could pass over the change. What was saved was always right.
+
 ## 0.1.0
 
 First version, for Macs with Apple silicon and macOS 14 or later.
